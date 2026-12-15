@@ -21,6 +21,8 @@ COPY composer.json composer.lock ./
 RUN composer install --no-interaction --prefer-dist --no-progress
 
 COPY bin ./bin
+COPY public ./public
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
 COPY src ./src
 COPY tests ./tests
 COPY sample ./sample

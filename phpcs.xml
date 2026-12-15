@@ -4,5 +4,6 @@
     <rule ref="PSR12"/>
     <file>bin/sync</file>
     <file>src</file>
+    <file>public</file>
     <file>tests</file>
 </ruleset>
