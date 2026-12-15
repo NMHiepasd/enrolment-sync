@@ -98,6 +98,9 @@ function App() {
     void run('Loading rows…', async () => {
       const data = await read(id, next)
       setView({ data, filters: next, name, done })
+      if (patch.page && patch.page !== filters.page) {
+        document.querySelector('.filters')?.scrollIntoView()
+      }
     })
   }
 
