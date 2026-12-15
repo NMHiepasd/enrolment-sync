@@ -225,6 +225,37 @@ final class ImportTest extends TestCase
         self::assertSame('2026-02-10 19:00:00+00', $rows['user1@example.com']['source_updated_at']);
     }
 
+    public function testBareCarriageReturnCannotHideRecords(): void
+    {
+        $sample = str_replace("\r\n", "\n", file_get_contents(self::SAMPLE));
+        foreach ([str_replace("\n", "\r", $sample), str_replace(",\nuser2@", ",\ruser2@", $sample)] as $bad) {
+            file_put_contents($this->file, $bad);
+            $this->cli(['--file', $this->file], 1);
+            self::assertSame([], $this->state());
+        }
+    }
+
+    public function testFailedOutputReportsCommitStatus(): void
+    {
+        foreach ([true, false] as $dry) {
+            $args = [PHP_BINARY, 'bin/sync', 'import', '--file', self::SAMPLE, '--format=json'];
+            if ($dry) {
+                $args[] = '--dry-run';
+            }
+            $process = proc_open(
+                $args,
+                [1 => ['file', '/dev/full', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                dirname(__DIR__, 2),
+                ['PGOPTIONS' => "-c search_path=$this->schema"] + getenv()
+            );
+            $error = stream_get_contents($pipes[2]);
+            self::assertSame(1, proc_close($process));
+            self::assertStringContainsString($dry ? 'Dry run' : 'already committed', $error);
+            self::assertCount($dry ? 0 : 32, $this->state());
+        }
+    }
+
     public function testErrors(): void
     {
         $args = ['--file', self::SAMPLE];
