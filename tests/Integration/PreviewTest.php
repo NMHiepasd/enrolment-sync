@@ -224,6 +224,8 @@ final class PreviewTest extends TestCase
         $this->request('', 400, ['-X', 'POST']);
         file_put_contents("$this->dir/input", "wrong,header\n");
         $this->upload(422);
+        file_put_contents("$this->dir/input", str_repeat('x', 1048577));
+        self::assertStringContainsString('1 MiB', $this->upload(422)['error']);
         self::assertSame([], glob("$this->dir/*.sqlite*"));
     }
 

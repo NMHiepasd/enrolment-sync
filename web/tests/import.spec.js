@@ -86,6 +86,14 @@ for (const width of [1360, 390]) {
   })
 }
 
+test('a rejected row distinguishes unconverted timestamps from UTC', async ({ page }) => {
+  await upload(page, sample)
+  await button(page, /^Details for line 5$/).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('2026-03-27T09:00:00')
+  await expect(dialog).toContainText('original input')
+})
+
 test('mobile review shows the entire first record without horizontal scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await upload(page, sample)

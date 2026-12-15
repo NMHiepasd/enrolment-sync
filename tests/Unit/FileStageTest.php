@@ -50,6 +50,21 @@ final class FileStageTest extends TestCase
         self::assertSame("end\\", $rows[2]['raw'][0]);
     }
 
+    public function testOneMiBExcludesRecordTerminatorButIncludesEmbeddedNewline(): void
+    {
+        $suffix = ",\"" . str_repeat('a', 1048576 - strlen(self::ROW) - 5) . "\r\n\"";
+        $csv = self::HEADER . ",notes\r\n" . self::ROW . $suffix . "\r\n";
+        self::assertNull(iterator_to_array($this->stage($csv)->rows())[0]['action']);
+    }
+
+    public function testOversizedMultilineRecordIsAFileError(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('1 MiB');
+        $suffix = ",\"" . str_repeat('a', 1048576 - strlen(self::ROW) - 4) . "\r\n\"";
+        $this->stage(self::HEADER . ",notes\n" . self::ROW . $suffix);
+    }
+
     public function testReorderedColumnsKeepOriginalPositions(): void
     {
         $header = array_reverse(explode(',', self::HEADER));
@@ -107,6 +122,7 @@ final class FileStageTest extends TestCase
         yield [[6 => '2026-01-01T11:59:59.999999'], 'ends_before_start', 'ends_at'];
         yield [[6 => '2025-01-01T12:00', 8 => 'bad'], 'bad_date', 'source_updated_at'];
         yield [[6 => '2026-04-05T02:30'], 'bad_date', 'ends_at'];
+        yield [[5 => '0001-01-01T00:00'], 'bad_date', 'starts_at'];
         $dates = [
             '2026-09-27T02:30', '2025-02-29T00:00', '2026-01-01T24:00', '2026-01-01T12:00Z',
             '2026-01-01T12:00+13:00', '2026-01-01T12:00.1', '2026-01-01T12:00:00.1234567',
