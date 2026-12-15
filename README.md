@@ -2,7 +2,8 @@
 
 CLI, HTTP API, and Web UI tool for validating, diffing, and syncing SIS CSV enrolment exports into PostgreSQL 16 using a shared PHP 8.4 core.
 
-> Schema creation and CLI imports are available. HTTP and Web UI are pending.
+> Schema creation, CLI imports, HTTP preview and reject downloads are available.
+> HTTP apply and the web UI are pending.
 
 ## Overview
 
@@ -166,6 +167,54 @@ Input was 24,088,984 bytes. Each JSON output was 9,488,948 bytes.
 | After review (042bd29 core) | 67.077 s | 59.539 s | 4 MiB | 128,510,504 / 128,510,504 |
 
 These are individual runs under varying host load. No performance tuning was applied.
+
+## Preview over HTTP
+
+After building the image, starting PostgreSQL and creating the schema, run the development
+server in the foreground. Keep the container running for the lifetime of the preview.
+
+```sh
+docker compose run --rm --no-deps -p 127.0.0.1:8080:8080 api php -S 0.0.0.0:8080 -t public public/index.php
+```
+
+From another PowerShell terminal in the repository root:
+
+```powershell
+$base = 'http://127.0.0.1:8080/api/previews'
+$preview = curl.exe -fsS -F 'file=@sample/enrolments_sample.csv' $base | ConvertFrom-Json
+$preview.summary
+$url = "$base/$($preview.preview_id)"
+Invoke-RestMethod "${url}?action=conflict&page=1&page_size=2" | Select-Object -ExpandProperty rows
+Invoke-RestMethod "${url}?reason=invalid_email" | Select-Object -ExpandProperty rows
+curl.exe -fsS "$url/rejects.csv" -o "$env:TEMP/enrolment-rejects.csv"
+Import-Csv "$env:TEMP/enrolment-rejects.csv" | Format-Table line,action,reason,detail
+```
+
+- POST multipart `file` returns 201 with `preview_id`, UTC `expires_at`, `total` and
+  a `summary` count for every action. On an empty database expect 32 creates, 2 skips
+  and 2 conflicts. Neither preview nor download changes PostgreSQL.
+- GET the ID to retrieve the same summary plus original header, matched count and ordered
+  rows with raw fields, normalized values, stored values before comparison, action, reason
+  and detail. The stored value is null for new keys and records excluded by file rules.
+  Pages start at 1 with 50 records by default, maximum 100. Action and reason filters intersect.
+  The sample conflict records are 15 and 16. Invalid email is record 5.
+- GET the ID followed by `/rejects.csv` for all skips and conflicts (sample records 5, 10,
+  15 and 16). Import as text when viewing untrusted CSV in a spreadsheet. Original values
+  including formulas are preserved.
+- Errors return a JSON `error` message. Missing or incomplete uploads and invalid filters
+  return 400, unknown IDs 404, expired IDs 410, oversized uploads 413 (100 MiB file,
+  105 MiB request), malformed CSV 422 and server failures 500.
+- This local development server has no authentication. Keep the URL private.
+  Previews expire 30 minutes after completion. Removing the container discards its previews.
+
+To include the 101 MiB and 106 MiB requests and the 200,000-row HTTP test, run:
+
+```sh
+docker compose run --rm --no-deps -e HTTP_LOAD_TEST=1 api vendor/bin/phpunit --filter PreviewTest --testdox
+```
+
+The default suite skips the large HTTP test. The tests start a private server and use
+curl inside the PHP image. They do not need a host port or an existing preview.
 
 ## Further Documentation
 

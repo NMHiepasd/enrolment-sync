@@ -30,3 +30,8 @@
    now require exit 1 and a diagnostic distinguishing dry run from committed writes.
    A PostgreSQL temporary table also confirmed the oversized index key limitation documented
    in DECISIONS.md. The reviewer checked the follow-up changes through 1a145e6.
+
+5. **HTTP preview.** Codex proposed the routes, implemented SQLite snapshot publication
+   and wrote tests using a real PHP server and multipart uploads. Checks included both
+   upload limits, 200,000 records, expiry, original reject fields and a database change
+   after preview. A separate host-side PowerShell check exercised the sample workflow.

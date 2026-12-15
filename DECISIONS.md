@@ -100,3 +100,26 @@ normalized key. PostgreSQL can reject very large, poorly compressible keys at in
 A read-only preview can classify such a key as create. Apply then fails and rolls back the file.
 Truncation could merge different courses. A business length limit and rejection code would
 need agreement before enforcing a smaller domain.
+
+### 14. Preview lifetime and consistency
+
+Each upload builds a private SQLite file outside the document root. File-level records
+and decisions occupy separate tables. The shared importer captures the stored business
+fields and action in one query per batch under the same read-only snapshot. Audit columns
+and surrogate IDs do not participate in the diff. A null snapshot for a winning key
+records absence. File-level rejections never reach the database comparison.
+
+Close the database before publishing it by rename. Readers reopen it read-only.
+An expiry timestamp and 128 random bits identify each preview. The timestamp lets the
+server return 410 after removing the file. Requests sweep expired previews, so physical
+cleanup can lag expiry on an idle server. A failed build removes its pending file on
+normal exception handling. Container removal clears local storage, including abandoned
+files after an abrupt process termination. Multiple hosts would require shared storage.
+
+### 15. Reject export
+
+Stream all skips and conflicts in input order regardless of page filters.
+Append line, action, reason and detail. Prefix a colliding name with sync_ repeatedly
+until unique after trimming and case folding. Pad short records and give surplus fields
+extra numbered columns to keep the metadata aligned. Preserve the original field values
+and notes. CSV quoting and line endings may differ from the input.
