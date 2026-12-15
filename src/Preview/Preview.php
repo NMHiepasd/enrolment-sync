@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Preview;
 
 use App\Import\FileStage;
+use App\Import\Importer;
 use Generator;
 use PDO;
 use RuntimeException;
@@ -19,6 +20,27 @@ final readonly class Preview
 
     public function __construct(private string $id, private PDO $db)
     {
+    }
+
+    public function copyStage(string $destination): void
+    {
+        // Copy from the open SQLite handle, even if expiry unlinks the original during refresh.
+        $this->db->prepare('VACUUM INTO ?')->execute([$destination]);
+    }
+
+    public function apply(Importer $importer): array
+    {
+        $summary = $this->summary();
+        $expected = $this->db->query('SELECT line, action, reason, snapshot FROM decisions ORDER BY line');
+        // Importer invokes this callback under its write lock, before writing each batch.
+        // A mismatch throws inside the transaction, rolling back earlier batches too.
+        $importer->run(new FileStage($this->db), false, static function (array $row) use ($expected): void {
+            $current = [$row['line'], $row['action'], $row['reason'], $row['before'] ?? null];
+            if ($expected->fetch(PDO::FETCH_NUM) !== $current) {
+                throw new RuntimeException('Stored enrolments changed. Refresh and review before applying.', 409);
+            }
+        });
+        return $summary;
     }
 
     public function summary(): array

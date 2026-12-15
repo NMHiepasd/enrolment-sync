@@ -47,10 +47,29 @@ final readonly class PreviewStore
     /** @param resource $stream */
     public function create($stream, Importer $importer): Preview
     {
+        return $this->publish($importer, static function (string $path) use ($stream): PDO {
+            $db = new PDO("sqlite:$path");
+            FileStage::read($stream, $db);
+            return $db;
+        });
+    }
+
+    public function refresh(Preview $source, Importer $importer): Preview
+    {
+        return $this->publish($importer, static function (string $path) use ($source): PDO {
+            $source->copyStage($path);
+            $db = new PDO("sqlite:$path");
+            $db->exec('DROP TABLE decisions');
+            return $db;
+        });
+    }
+
+    private function publish(Importer $importer, callable $prepare): Preview
+    {
         $token = bin2hex(random_bytes(16));
         $path = "$this->dir/$token.pending";
         try {
-            $this->build(new PDO("sqlite:$path"), $stream, $importer);
+            $this->build($prepare($path), $importer);
             $id = (time() + self::TTL) . '-' . $token;
             if (!rename($path, "$this->dir/$id.sqlite")) {
                 throw new RuntimeException('Cannot publish preview');
@@ -63,9 +82,9 @@ final readonly class PreviewStore
         }
     }
 
-    private function build(PDO $db, $stream, Importer $importer): void
+    private function build(PDO $db, Importer $importer): void
     {
-        $stage = FileStage::read($stream, $db);
+        $stage = new FileStage($db);
         $db->beginTransaction();
         try {
             $db->exec('CREATE TABLE decisions (
