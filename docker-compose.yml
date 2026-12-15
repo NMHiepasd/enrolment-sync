@@ -26,17 +26,25 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-sync}
       DB_NAME: ${DB_NAME:-sync}
       DB_SSLMODE: ${DB_SSLMODE:-prefer}
+      PHP_CLI_SERVER_WORKERS: "4"
     depends_on:
       db:
         condition: service_healthy
-    command: ["php", "bin/sync", "create-schema"]
+    command: ["sh", "-ec", "php bin/sync create-schema && exec php -S 0.0.0.0:8080 -t public public/index.php"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8080) ? 0 : 1);"]
+      interval: 3s
+      retries: 10
 
   web:
-    image: node:22
-    working_dir: /app/web
-    volumes:
-      - ./:/app
-    command: ["node", "-v"]
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:80"
 
 volumes:
   dbdata:
