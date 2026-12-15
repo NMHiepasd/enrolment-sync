@@ -37,6 +37,17 @@ final class PreviewTest extends TestCase
             dirname(__DIR__, 2),
             ['PGOPTIONS' => "-c search_path=$this->schema", 'PREVIEW_DIR' => $this->dir] + getenv()
         );
+        // Retry startup only. A 503 from apply must reach the caller without an automatic retry.
+        $deadline = microtime(true) + 5;
+        do {
+            $probe = @stream_socket_client("tcp://$address", timeout: 0.2);
+            if ($probe) {
+                fclose($probe);
+                return;
+            }
+            usleep(20000);
+        } while (microtime(true) < $deadline);
+        self::fail(file_get_contents("$this->dir/log"));
     }
 
     protected function tearDown(): void
@@ -53,7 +64,7 @@ final class PreviewTest extends TestCase
     private function request(string $path, int $status = 200, array $options = []): array
     {
         $child = proc_open(
-            ['curl', '-sS', '--retry-connrefused', '--retry', '1', '-w', '%{http_code}',
+            ['curl', '-sS', '-w', '%{http_code}',
                 '-o', "$this->dir/body", ...$options, $this->url . $path],
             [1 => ['pipe', 'w'], 2 => ['file', "$this->dir/log", 'a']],
             $pipes
@@ -103,6 +114,83 @@ final class PreviewTest extends TestCase
         $this->request("/$expired", 410);
         self::assertFileDoesNotExist("$this->dir/$expired.sqlite");
         $this->request("/$expired/rejects.csv", 410);
+        $this->post($expired, 'apply', 410);
+        $this->post($expired, 'refresh', 410);
+    }
+
+    private function post(string $id, string $operation, int $status = 200): array
+    {
+        return $this->request("/$id/$operation", $status, ['-X', 'POST']);
+    }
+
+    private function seed(string $email): void
+    {
+        $this->db->prepare("INSERT INTO enrolments
+            (email,course_code,first_name,last_name,role,status,starts_at,ends_at,source_updated_at)
+            VALUES (?, 'PHY210','Stored','Name','teacher','active',now(),now(),'2025-01-01')")->execute([$email]);
+    }
+
+    public function testRefreshCannotReplaceAnotherTabsSnapshot(): void
+    {
+        $this->seed('user1@example.com');
+        copy(__DIR__ . '/../../sample/enrolments_sample.csv', "$this->dir/input");
+        $a = $this->upload()['preview_id'];
+        unlink("$this->dir/input");
+        $this->db->exec("UPDATE enrolments SET first_name = 'Changed'");
+        $b = $this->post($a, 'refresh', 201)['preview_id'];
+        self::assertNotSame($a, $b);
+        foreach ([[$a, 'Stored'], [$b, 'Changed']] as [$id, $name]) {
+            $first = $this->request("/$id")['rows'][0];
+            $actual = [$first['action'], $first['reason'], $first['before']['first_name']];
+            self::assertSame(['update', 'ok', $name], $actual);
+        }
+        $this->post($a, 'apply', 409);
+        $stored = $this->db->query('SELECT first_name FROM enrolments')->fetchAll(PDO::FETCH_COLUMN);
+        self::assertSame(['Changed'], $stored);
+        $this->seed('outside@example.com');
+        $result = $this->post($b, 'apply');
+        self::assertSame($b, $result['preview_id']);
+        self::assertSame(31, $result['summary']['create']);
+        self::assertSame(1, $result['summary']['update']);
+        $names = $this->db->query('SELECT email, first_name FROM enrolments')->fetchAll(PDO::FETCH_KEY_PAIR);
+        self::assertCount(33, $names);
+        self::assertSame('Linh', $names['user1@example.com']);
+        self::assertSame('Stored', $names['outside@example.com']);
+        $this->post($b, 'apply', 409);
+        $fresh = $this->post($b, 'refresh', 201);
+        self::assertSame(32, $fresh['summary']['unchanged']);
+        self::assertSame($fresh, $this->post($fresh['preview_id'], 'apply'));
+    }
+
+    public function testNewKeyInSecondBatchRollsBackFirstBatch(): void
+    {
+        [$header, $row] = file(__DIR__ . '/../../sample/enrolments_sample.csv');
+        $csv = $header;
+        for ($i = 1; $i <= 501; $i++) {
+            $csv .= str_replace('user1@', "user$i@", $row);
+        }
+        file_put_contents("$this->dir/input", $csv);
+        $id = $this->upload()['preview_id'];
+        $this->seed('user501@example.com');
+        $this->post($id, 'apply', 409);
+        $rows = $this->db->query('SELECT email, first_name FROM enrolments')->fetchAll(PDO::FETCH_KEY_PAIR);
+        self::assertSame(['user501@example.com' => 'Stored'], $rows);
+    }
+
+    public function testApplyTimeoutAndExplicitRetry(): void
+    {
+        copy(__DIR__ . '/../../sample/enrolments_sample.csv', "$this->dir/input");
+        $result = $this->upload();
+        $this->db->beginTransaction();
+        try {
+            $this->db->exec("SELECT pg_advisory_xact_lock(hashtext('enrolments.import'))");
+            $this->post($result['preview_id'], 'apply', 503);
+            self::assertSame(0, $this->db->query('SELECT count(*) FROM enrolments')->fetchColumn());
+        } finally {
+            $this->db->rollBack();
+        }
+        self::assertSame($result, $this->post($result['preview_id'], 'apply'));
+        self::assertSame(32, $this->db->query('SELECT count(*) FROM enrolments')->fetchColumn());
     }
 
     public function testFrozenSnapshotAndOriginalRejectFields(): void
@@ -124,6 +212,11 @@ final class PreviewTest extends TestCase
         self::assertSame(str_getcsv(trim($row), escape: ''), array_slice($a, 0, 14));
         self::assertStringContainsString('stored', $a[17]);
         self::assertStringContainsString('file', $b[17]);
+        $this->post($id, 'apply', 409);
+        $next = $this->post($id, 'refresh', 201);
+        $this->db->exec('DELETE FROM enrolments');
+        $this->post($next['preview_id'], 'apply', 409);
+        self::assertSame(0, $this->db->query('SELECT count(*) FROM enrolments')->fetchColumn());
     }
 
     public function testFileErrors(): void
@@ -163,5 +256,9 @@ final class PreviewTest extends TestCase
         self::assertSame([1, 200000], array_column($this->request("/$id?action=conflict")['rows'], 'line'));
         self::assertCount(3, $this->request("/$id/rejects.csv"));
         self::assertSame(0, $this->db->query('SELECT count(*) FROM enrolments')->fetchColumn());
+        $fresh = $this->post($id, 'refresh', 201);
+        self::assertSame($result['summary'], $fresh['summary']);
+        self::assertSame($fresh, $this->post($fresh['preview_id'], 'apply'));
+        self::assertSame(199998, $this->db->query('SELECT count(*) FROM enrolments')->fetchColumn());
     }
 }
