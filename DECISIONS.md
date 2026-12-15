@@ -155,3 +155,32 @@ schema creation before opening its port. The PHP development server uses four wo
 to allow overlapping imports. This local stack has no public deployment or authentication
 configuration. The browser stores the current preview ID only in memory. Use the Refresh
 button to recompute a preview. Reloading the browser starts a new upload workflow.
+
+### 18. Export scope and incomplete data
+
+The brief calls the file authoritative but gives no deletion action, export scope or
+way to distinguish a partial feed from a complete roster. Treat a valid winner as
+authoritative for its email and course, subject to the stored timestamp. Do not infer
+withdrawal from absence, an invalid row or a conflict. A complete replacement policy
+would need a declared scope and explicit removal rules. Extra columns are evidence
+for review and export, not business fields that trigger updates.
+
+Report the first failing validation per record using the CLI reason vocabulary.
+Timestamps on rejected rows may still be original text if validation stopped before
+conversion. A local instant that would convert to UTC year 0000 is a bad date because
+PostgreSQL cannot read that AD year in the emitted timestamp format.
+
+### 19. Record and batch sizes
+
+The total file limit alone cannot protect a 128 MiB PHP process from one huge field.
+Limit a logical CSV record to 1 MiB before decoding. Count the header separately and
+include newlines inside quoted fields. Reject the entire file on overflow, including
+when a quoted value spans many physical lines.
+
+Flush a batch at 500 rows or once normalized values and details reach 1 MiB, whichever
+comes first. Original fields remain in staging. A small incoming row can replace a large
+stored row, so consume comparison results in line order instead of collecting all old
+values in a PHP array. The PostgreSQL driver can still buffer a batch outside PHP's
+allocator. PHP peak allocation measurements exclude that memory and database or OS
+memory. The load fixture represents ordinary enrolments. Peak use can vary with column
+counts and field lengths.

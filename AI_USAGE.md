@@ -48,3 +48,11 @@
    brought the details control into view. Edge checks also covered a large file and two
    tabs. In addition to a simulated busy response, a manual Playwright run held the
    PostgreSQL advisory lock and observed HTTP 503 followed by 200 on retry.
+
+8. **Final review and memory limits.** An independent agent flagged a large CSV record,
+   UTC year underflow, ambiguous timestamp labels on rejected rows and an HTML error from
+   the upload proxy. The first memory fix bounded incoming batches but overlooked larger
+   stored values. A regression test replacing 165 stored names of 800 KiB each reproduced
+   a PHP memory exhaustion error in fetchAll. Reading the ordered results one at a time
+   passed the same test with the 128 MiB limit. The record limit and driver memory caveat
+   are described in DECISIONS.md.

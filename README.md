@@ -43,6 +43,13 @@ discards its temporary previews. This is an unauthenticated local development st
 
 ## CLI-only setup and backend tests
 
+Both the CLI and web importer accept UTF-8 CSV with LF or CRLF line endings.
+Each logical record, including the header, can contain at most 1 MiB of CSV bytes.
+This counts delimiters, quotes and embedded newlines, excluding the initial BOM and
+the final record separator. An oversized record fails the entire file before any
+enrolments are changed. The CLI reports the record on stderr and exits 1. HTTP returns
+422 for this file error. The separate HTTP upload limit is 100 MiB.
+
 ### 1. Build the PHP 8.4 `api` image and start PostgreSQL 16
 
 ```sh
@@ -190,8 +197,10 @@ Input was 24,088,984 bytes. Each JSON output was 9,488,948 bytes.
 |---|---:|---:|---:|---:|
 | Initial (0c2bf6a) | 38.018 s | 57.764 s | 4 MiB | 128,438,483 / 128,510,504 |
 | After review (042bd29 core) | 67.077 s | 59.539 s | 4 MiB | 128,510,504 / 128,510,504 |
+| Final review (d899df7 core) | 12.438 s | 16.409 s | 4 MiB | 128,390,483 / 128,486,483 |
 
-These are individual runs under varying host load. No performance tuning was applied.
+These are individual runs under varying host load. The final run followed the browser
+suite and did not overlap with any other import tests. Times are not directly comparable.
 
 ## Preview and apply over HTTP
 
@@ -275,7 +284,9 @@ curl inside the PHP image. They do not need a host port or an existing preview.
 ## Browser tests and frontend build
 
 The browser tests apply the sample. Use an empty, dedicated Compose project and keep
-it running. In another terminal with Node 22, from the repository root:
+it running. Run the browser suite, PHP integration suite and CLI benchmark one at a
+time. They share a database-wide import lock even when using separate test schemas.
+In another terminal with Node 22, from the repository root:
 
 ```sh
 cd web
