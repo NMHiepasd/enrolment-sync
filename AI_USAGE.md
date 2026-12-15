@@ -40,3 +40,11 @@
    The test client now waits for server startup separately so curl cannot retry a 503
    behind the test's back. A four-worker server received two parallel sample applies.
    One committed and the other returned 409. Refresh then reported 32 unchanged.
+
+7. **Web UI and browser checks.** Codex built the React client and Compose integration.
+   The first browser assertion counted nine hidden detail rows alongside 25 visible rows.
+   Scoping the check to the main table corrected the test. A separate mobile regression
+   showed a 595-pixel row in a 390-pixel viewport. Stacking the fields on narrow screens
+   brought the details control into view. Edge checks also covered a large file and two
+   tabs. In addition to a simulated busy response, a manual Playwright run held the
+   PostgreSQL advisory lock and observed HTTP 503 followed by 200 on retry.

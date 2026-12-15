@@ -2,8 +2,38 @@
 
 CLI, HTTP API, and Web UI tool for validating, diffing, and syncing SIS CSV enrolment exports into PostgreSQL 16 using a shared PHP 8.4 core.
 
-> Schema creation, CLI imports and the HTTP preview, refresh, apply and reject endpoints
-> are available. The web UI is pending.
+## Start the web application
+
+From the repository root with Docker Compose running Linux containers:
+
+```sh
+docker compose up --build
+```
+
+Open [Enrolment Sync](http://127.0.0.1:5173) once the web service starts.
+PostgreSQL becomes healthy first. The API creates the schema and starts four PHP workers.
+Nginx serves the compiled React app and proxies `/api/` to that API. No host PHP, Node
+or manual schema setup is needed. Use a free `DB_HOST_PORT` or set it to 0 if 5432 is busy.
+For a fresh local review in PowerShell, set these before running Compose:
+
+```powershell
+$env:COMPOSE_PROJECT_NAME = 'enrolment-review7'
+$env:DB_HOST_PORT = '0'
+```
+
+1. Download the sample CSV from the upload screen. Drop it on the target or choose the file.
+2. On a new database, expect 32 creates, 2 skips and 2 conflicts. Select Conflict to see
+   records 15 and 16. Open Details for the reason, stored values and original fields.
+3. Select All rows to clear filters. Filter by Invalid email to see record 5. Download
+   rejects to get records 5, 10, 15 and 16 regardless of the current filter.
+4. Upload the same file in a second tab before applying in the first. Confirming Apply
+   changes commits every create and update in the file. Expect 32 creates in the result.
+5. Try applying the second tab. It should report a stale preview. Select Refresh to
+   see 32 unchanged without uploading again. A lock timeout instead offers Retry apply.
+
+Use Ctrl+C then `docker compose down` to stop and remove containers. The database volume
+persists. Starting the same project again preserves enrolments. Removing the API container
+discards its temporary previews. This is an unauthenticated local development stack.
 
 ## Overview
 
@@ -11,7 +41,7 @@ CLI, HTTP API, and Web UI tool for validating, diffing, and syncing SIS CSV enro
 - **Database:** PostgreSQL 16 (`postgres:16`) storing the `enrolments` table with UTC `TIMESTAMPTZ(6)` timestamps, unique constraint on `(email, course_code)`, and `CHECK` constraints for `role`, `status`, non-blank normalized fields, and date ordering (`ends_at >= starts_at`).
 - **Configuration:** All database connection settings are loaded from environment variables with no hard-coded fallback credentials in application code.
 
-## Setup & Running from Containers
+## CLI-only setup and backend tests
 
 ### 1. Build the PHP 8.4 `api` image and start PostgreSQL 16
 
@@ -27,12 +57,6 @@ docker compose run --rm api php bin/sync create-schema
 ```
 
 Running `create-schema` repeatedly against an existing database is safe and preserves all existing rows.
-
-You can also run the full Compose initialization flow:
-
-```sh
-docker compose up api
-```
 
 ### 3. Run the automated test suite and code style check
 
@@ -89,6 +113,7 @@ The `api` CLI reads database connection settings strictly from environment varia
 | `DB_PASSWORD` | Yes | `sync` | PostgreSQL password |
 | `DB_SSLMODE` | No | `prefer` | Optional `libpq` SSL mode (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`) |
 | `DB_HOST_PORT` | No (Compose only) | `5432` | Host port mapped to container PostgreSQL port `5432` |
+| `WEB_PORT` | No (Compose only) | `5173` | Localhost port for the web UI and same-origin HTTP API |
 
 After trimming, DB_HOST and DB_NAME must be single DSN values without ASCII whitespace, control characters, semicolons, single quotes or backslashes. Passwords may contain spaces.
 
@@ -246,6 +271,27 @@ docker compose run --rm --no-deps -e HTTP_LOAD_TEST=1 api vendor/bin/phpunit --f
 
 The default suite skips the large HTTP test. The tests start a private server and use
 curl inside the PHP image. They do not need a host port or an existing preview.
+
+## Browser tests and frontend build
+
+The browser tests apply the sample. Use an empty, dedicated Compose project and keep
+it running. In another terminal with Node 22, from the repository root:
+
+```sh
+cd web
+npm ci
+npm run build
+npx playwright install chromium
+npm test
+```
+
+The build checks TypeScript in strict mode before Vite bundles the app.
+Set `BROWSER_CHANNEL=msedge` to use an installed Microsoft Edge instead of installing
+Chromium. Set `TEST_URL` if using a different port. Set `UI_LOAD_TEST=1` before
+running the suite to include a 200,000-row browser upload and check both distant conflicts.
+The browser suite simulates the first 503 to exercise the retry control. The retry,
+two-tab conflict, refresh, filters and downloads use the live API. The PHP integration
+suite separately holds a real PostgreSQL lock to check the timeout response.
 
 ## Further Documentation
 

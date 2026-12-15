@@ -139,3 +139,19 @@ Refresh uses SQLite VACUUM INTO from the open read-only preview. Drop the copied
 reuse the original staged records and file classifications, then publish new decisions under
 a fresh ID and expiry. This uses additional disk space per active version. Existing readers
 retain their original preview, even if another tab refreshes or applies.
+
+### 17. Web review and container startup
+
+The client uses the API's decisions. It replaces the displayed file, counts, page and
+filters together after loading a preview. Page requests fetch 25 rows. Filters affect
+only the list. The confirmation dialog shows the full create and update counts.
+Requests disable conflicting controls until they finish. A stale preview blocks apply
+until refresh. If the apply response is lost, require a fresh review because the write
+may have committed. A confirmed lock timeout allows retrying the same ID.
+
+Vite builds static assets in a Node stage using npm ci. Nginx serves them on localhost
+and proxies the API on the same origin. The API waits for a healthy database and runs
+schema creation before opening its port. The PHP development server uses four workers
+to allow overlapping imports. This local stack has no public deployment or authentication
+configuration. The browser stores the current preview ID only in memory. Use the Refresh
+button to recompute a preview. Reloading the browser starts a new upload workflow.
