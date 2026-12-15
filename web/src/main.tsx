@@ -31,10 +31,10 @@ function Rows({ data }: { data: Page }) {
       </tr>)}</tbody>
     </table></div>
     {!data.rows.length && <p className="empty">No rows match this selection.</p>}
-    <dialog aria-label="Row details" ref={dialog}>
+    <dialog className="row-details" aria-label="Row details" ref={dialog}>
       <div className="bar"><h2>Line {row?.line} · {label(row?.action || '')}</h2>
         <button aria-label="Close" onClick={() => dialog.current?.close()}><X/></button></div>
-      {row && <>
+      {row && <div className="detail-body" key={row.line}>
         <p>{why(row)}</p>
         <small>Normalized timestamps are shown in UTC.</small>
         <div className="scroll"><table><thead><tr><th>Field</th><th>Stored</th><th>Incoming</th></tr></thead>
@@ -44,7 +44,7 @@ function Rows({ data }: { data: Page }) {
         <details><summary>Original CSV fields</summary>
           {data.header.map((h,i) => <p key={i}><strong>{h}</strong> {row.raw[i]}</p>)}
         </details>
-      </>}
+      </div>}
     </dialog>
   </>
 }

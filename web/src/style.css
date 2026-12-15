@@ -74,6 +74,10 @@ dialog { width:min(660px,95%); padding:28px; color:inherit; max-height:88vh; ove
 dialog::backdrop { background:#12204666 }
 dialog p,dialog table,details { margin:16px 0; overflow-wrap:anywhere }
 dialog td { min-width:120px }
+.row-details[open] { display:flex; flex-direction:column; overflow:hidden; padding:0 }
+.row-details .bar { flex:none; padding:12px clamp(16px,4vw,28px); border-bottom:1px solid var(--line) }
+.row-details .bar button { width:44px; height:44px; padding:0 }
+.detail-body { overflow:auto; overscroll-behavior:contain; padding:0 clamp(16px,4vw,28px) 12px }
 dt,summary { font-weight:630 }
 dd { margin:4px 0 16px }
 summary { cursor:pointer }

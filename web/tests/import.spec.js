@@ -69,6 +69,23 @@ test('upload, inspect, filter, download, handle a stale tab and retry a busy app
   expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
+for (const width of [1360, 390]) {
+  test('close scrolled row details at width ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 })
+    await upload(page, sample)
+    await button(page, /^Details for line 1$/).click()
+    const dialog = page.getByRole('dialog', { name: 'Row details' })
+    const close = button(dialog, 'Close')
+    const top = (await close.boundingBox()).y
+    await dialog.getByText('Original CSV fields').click()
+    await dialog.locator('details p').last().scrollIntoViewIfNeeded()
+    await expect(close).toBeInViewport({ ratio: 1, timeout: 1000 })
+    expect((await close.boundingBox()).y).toBeCloseTo(top, 0)
+    await close.click()
+    await expect(dialog).not.toBeVisible()
+  })
+}
+
 test('mobile review shows the entire first record without horizontal scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await upload(page, sample)
