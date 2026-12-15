@@ -75,7 +75,21 @@ CREATE TABLE IF NOT EXISTS enrolments (
     CONSTRAINT chk_enrolments_role CHECK (role IN ('student', 'teacher', 'assistant')),
     CONSTRAINT chk_enrolments_status CHECK (status IN ('active', 'suspended')),
     CONSTRAINT chk_enrolments_date_range CHECK (ends_at >= starts_at)
-)
+);
+
+-- Apply the same check to installations created before course normalization.
+DO $migration$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'enrolments'::regclass
+          AND conname = 'chk_enrolments_course_code_normalized'
+    ) THEN
+        ALTER TABLE enrolments ADD CONSTRAINT chk_enrolments_course_code_normalized
+            CHECK (course_code COLLATE "C" !~ '[a-z]|^[[:space:]]|[[:space:]]$');
+    END IF;
+END
+$migration$;
 SQL;
     }
 }

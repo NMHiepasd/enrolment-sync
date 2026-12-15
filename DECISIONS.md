@@ -10,6 +10,8 @@ This document records ambiguities and design choices resolved during implementat
 - **Decision:** Enforce `UNIQUE (email, course_code)` (`uq_enrolments_email_course`) in `enrolments` and treat `role` as an updatable attribute. Use a surrogate `BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` (`id`) as the physical row identifier.
 - **Consequence:** One person holds a single enrolment record per course; subsequent exports with a newer (or equal) `source_updated_at` update the stored `role` in place rather than creating multiple enrolments for the same `(email, course_code)`.
 
+- **Course codes:** Treat ASCII case and surrounding ASCII whitespace as insignificant. Preserve internal spacing, punctuation and non-ASCII letters. PostgreSQL checks the stored form using the C collation. Schema creation validates existing rows and fails transactionally if an old key needs manual reconciliation to avoid merging distinct enrolments silently.
+
 ### 2. Separate Normalized Name Columns vs Stored `display_name`
 
 - **Ambiguity:** The brief states "Normalise display names before saving" while the input schema contains separate `first_name` and `last_name` columns.

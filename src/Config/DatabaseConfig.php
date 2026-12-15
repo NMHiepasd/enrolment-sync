@@ -191,9 +191,9 @@ final readonly class DatabaseConfig
             throw new ConfigurationException(sprintf('Configuration key %s must not be empty.', $key));
         }
 
-        if (preg_match('/[;\x00-\x1f\x7f]/', $value) === 1) {
+        if (preg_match('/[;\x00-\x20\x27\x5c\x7f]/', $value) === 1) {
             throw new ConfigurationException(sprintf(
-                'Configuration key %s contains unsupported characters.',
+                'Configuration key %s cannot contain whitespace, controls, semicolons, single quotes or backslashes.',
                 $key,
             ));
         }

@@ -73,6 +73,8 @@ The `api` CLI reads database connection settings strictly from environment varia
 | `DB_SSLMODE` | No | `prefer` | Optional `libpq` SSL mode (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`) |
 | `DB_HOST_PORT` | No (Compose only) | `5432` | Host port mapped to container PostgreSQL port `5432` |
 
+After trimming, DB_HOST and DB_NAME must be single DSN values without ASCII whitespace, control characters, semicolons, single quotes or backslashes. Passwords may contain spaces.
+
 Example running against custom credentials and a fresh Compose project:
 
 ```sh

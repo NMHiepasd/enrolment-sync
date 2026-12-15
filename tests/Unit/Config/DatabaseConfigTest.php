@@ -134,6 +134,14 @@ final class DatabaseConfigTest extends TestCase
         ]);
     }
 
+    public function testRejectsDatabaseNamesWithEmbeddedSpaces(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('DB_NAME');
+
+        new DatabaseConfig('db', 5432, 'sync review', 'sync', 'secret');
+    }
+
     public function testRejectsUnsafeDsnCharacters(): void
     {
         $this->expectException(ConfigurationException::class);

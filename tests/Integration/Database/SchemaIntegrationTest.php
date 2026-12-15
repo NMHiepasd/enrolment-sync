@@ -138,6 +138,22 @@ final class SchemaIntegrationTest extends TestCase
         self::assertSame('2026-02-23T19:00:00.987654Z', $row['updated_utc']);
     }
 
+    public function testSchemaUpgradeProtectsCourseCodesAndPreservesExistingRows(): void
+    {
+        $pdo = $this->requirePdo();
+        $manager = new SchemaManager($pdo);
+        $manager->createSchema();
+        $pdo->exec('ALTER TABLE enrolments DROP CONSTRAINT IF EXISTS chk_enrolments_course_code_normalized');
+        $this->insertValidRow(courseCode: 'MāORI 101');
+
+        $manager->createSchema();
+        self::assertSame('MāORI 101', $pdo->query('SELECT course_code FROM enrolments')->fetchColumn());
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionCode('23514');
+        $this->insertValidRow(courseCode: 'cs101');
+    }
+
     public function testRejectsDuplicateEmailAndCourseCodeAndAllowsRoleUpdate(): void
     {
         $pdo = $this->requirePdo();
@@ -191,6 +207,9 @@ final class SchemaIntegrationTest extends TestCase
         yield 'blank first_name' => [['first_name' => '   ']];
         yield 'blank last_name' => [['last_name' => '   ']];
         yield 'blank course_code' => [['course_code' => '   ']];
+        yield 'lowercase course_code' => [['course_code' => 'cs101']];
+        yield 'untrimmed course_code' => [['course_code' => ' CS101 ']];
+        yield 'tab after course_code' => [['course_code' => "CS101\t"]];
     }
 
     /**
