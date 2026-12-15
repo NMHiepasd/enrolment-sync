@@ -2,7 +2,7 @@
 
 CLI, HTTP API, and Web UI tool for validating, diffing, and syncing SIS CSV enrolment exports into PostgreSQL 16 using a shared PHP 8.4 core.
 
-> **Current milestone (Task 2)** — Schema creation and file-level CSV processing are available. Database comparison, the import command, HTTP API and Web UI are pending.
+> Schema creation and CLI imports are available. HTTP and Web UI are pending.
 
 ## Overview
 
@@ -100,10 +100,28 @@ DB_USER=custom_user DB_PASSWORD=custom_pass DB_NAME=custom_db DB_HOST_PORT=5439 
   docker compose -p enrolment-sync-custom run --rm api php bin/sync create-schema
 ```
 
-## CLI Reference (Current)
+## Preview and apply
+
+After setup, run these commands against an empty test database.
+
+```sh
+docker compose run --rm -T api php bin/sync import --file sample/enrolments_sample.csv --dry-run --format=json
+docker compose run --rm -T api php bin/sync import --file sample/enrolments_sample.csv --format=json
+docker compose run --rm -T api php bin/sync import --file sample/enrolments_sample.csv --format=text
+```
+
+The first two commands report 32 creates. Only the second writes them. The third reports
+32 unchanged. All three skip records 5 and 10 and flag conflicts on 15 and 16.
+Text (default) prints one space-separated line number, action and reason per record.
+JSON wraps the ordered records in a single `rows` array. File paths are inside the container.
+Mount another input with `-v "/absolute/path/export.csv:/input.csv:ro"` before `api`
+and use `--file /input.csv`. File failures exit 1. Row skips and conflicts exit 0.
+
+## CLI Reference
 
 ```sh
 php bin/sync create-schema
+php bin/sync import --file <csv> [--dry-run] [--format=json|text]
 php bin/sync --help
 ```
 

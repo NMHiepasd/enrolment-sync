@@ -77,3 +77,13 @@ newer ones are duplicates. Keeping the first timestamp fixed makes [10, 20, 15] 
 at 10 and two duplicates. With a stored timestamp of 15, a single file [10, 20] offers only 10 for
 database comparison, so 15 survives. Splitting the records into successive files lets 20 advance the
 stored timestamp and protects against a later 15 even when the payload at 20 was unchanged.
+
+### 12. Database comparison and output
+
+Compare winners in batches of 500 records. An equal timestamp with a changed payload updates
+the row, so the last applied file wins ties. Missing keys in the input leave stored rows intact.
+Dry runs use one read-only repeatable-read snapshot. Applies use read committed and acquire
+the transaction advisory lock on hashtext('enrolments.import') before comparison, with a
+five-second lock timeout. All import writers must cooperate. A dry run reserves no keys.
+Buffer ordered output on disk until commit so a failed write cannot report partial success.
+The CLI closes the temporary SQLite stage and output file on exit.

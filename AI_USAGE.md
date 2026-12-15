@@ -18,3 +18,8 @@
 2. **Environment access in official `php:8.4-cli` containers (`getenv()` vs `$_ENV`):**
    - **What happened:** Official `php:8.4-cli` builds default `variables_order` to `"GPCS"` (excluding `"E"`), leaving `$_ENV` empty inside the container even when Docker Compose injects `DB_*` environment variables.
    - **How it was noticed:** Checked PHP runtime configuration and ensured the CLI composition root (`bin/sync`) captures environment variables via `getenv()` rather than `$_ENV`.
+
+3. **CLI output during read failures.** Codex wrote the import tests and implementation.
+   The first implementation let a PHP read notice leak into stdout on /proc/self/mem.
+   The subprocess test caught the unexpected bytes. The CLI now converts staging warnings
+   and notices into an exception, restores the handler and reports the failure on stderr.
