@@ -44,6 +44,23 @@ try {
         }
         http_response_code(201);
         echo json_encode($preview->summary(), JSON_THROW_ON_ERROR);
+    } elseif ($method === 'POST' && preg_match('#^/api/previews/([^/]+)/(apply|refresh)$#D', $path, $match)) {
+        $preview = $store->open($match[1]);
+        $importer = new Importer((new ConnectionFactory(DatabaseConfig::fromArray(getenv())))->connect());
+        if ($match[2] === 'refresh') {
+            $result = $store->refresh($preview, $importer)->summary();
+            http_response_code(201);
+        } else {
+            try {
+                $result = $preview->apply($importer);
+            } catch (PDOException $error) {
+                if ($error->getCode() !== '55P03') {
+                    throw $error;
+                }
+                throw new RuntimeException('Import lock timed out. Retry this preview.', 503, $error);
+            }
+        }
+        echo json_encode($result, JSON_THROW_ON_ERROR);
     } elseif ($method === 'GET' && preg_match('#^/api/previews/([^/]+)(/rejects\.csv)?$#D', $path, $match)) {
         $preview = $store->open($match[1]);
         if (isset($match[2])) {
@@ -72,7 +89,7 @@ try {
         return;
     }
     $status = $error instanceof UnexpectedValueException ? 422 : $error->getCode();
-    if (!in_array($status, [400, 404, 410, 413, 422], true)) {
+    if (!in_array($status, [400, 404, 409, 410, 413, 422, 503], true)) {
         $status = 500;
         error_log('Preview failure: ' . $error::class . ' ' . $error->getCode());
     }
