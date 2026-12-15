@@ -1,0 +1,22 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+use App\Cli\ConsoleApplication;
+
+$app = new ConsoleApplication();
+$env = getenv();
+$rawArgv = $_SERVER['argv'] ?? [];
+$argv = is_array($rawArgv) ? array_values(array_map(strval(...), $rawArgv)) : [];
+
+$exitCode = $app->run(
+    $argv,
+    is_array($env) ? $env : [],
+    STDOUT,
+    STDERR,
+);
+
+exit($exitCode);
