@@ -73,13 +73,17 @@ final class ImportCommand
                 }
             };
             (new Importer($db))->run($stage, $dry, $sink);
-            rewind($results);
-            if ($json) {
-                fwrite($out, '{"rows":[');
-            }
-            stream_copy_to_stream($results, $out);
-            if ($json) {
-                fwrite($out, "]}\n");
+            $bytes = ftell($results);
+            if (
+                $bytes === false || !rewind($results)
+                || ($json && @fwrite($out, '{"rows":[') !== 9)
+                || @stream_copy_to_stream($results, $out) !== $bytes
+                || ($json && @fwrite($out, "]}\n") !== 3)
+                || !@fflush($out)
+            ) {
+                $status = $dry ? 'Dry run finished' : 'Import already committed';
+                fwrite($err, "$status but writing results failed.\n");
+                return 1;
             }
             return 0;
         } catch (UnexpectedValueException | ConfigurationException $error) {

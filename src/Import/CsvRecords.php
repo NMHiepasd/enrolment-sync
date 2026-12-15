@@ -39,6 +39,8 @@ final class CsvRecords
                             $closed = true;
                         }
                     }
+                } elseif ($char === "\r" && ($line[$i + 1] ?? '') !== "\n") {
+                    throw new UnexpectedValueException('Expected LF or CRLF between CSV records.');
                 } elseif ($char === ',') {
                     $start = true;
                     $closed = false;
