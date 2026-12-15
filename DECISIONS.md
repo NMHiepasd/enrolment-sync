@@ -49,3 +49,31 @@ This document records ambiguities and design choices resolved during implementat
 
 - **Decision:** Build PHP dependencies into `/app/vendor` inside the `api` image from `composer.lock`, and avoid bind-mounting `./:/app` over `/app` in `docker-compose.yml`.
 - **Rationale:** Ensures `docker compose up` / `docker compose run` works immediately from a clean checkout without requiring host-side Composer installs or masking container `vendor/` dependencies.
+
+## File processing
+
+### 9. Record boundaries and staging
+
+Read UTF-8 once, stripping an initial BOM before interpreting quotes. Commas separate fields,
+doubled quotes encode a quote and backslashes are literal. Count logical records after the header
+from one, including blank records. Reject malformed quoting, invalid UTF-8, NUL bytes and missing
+or repeated required headers as file errors. SQLite rolls back the entire stage on failure.
+Store original field values in order, including extra columns, so later exports can preserve notes.
+
+### 10. Validation order and local time
+
+Missing fields take priority, followed by invalid email, invalid dates and reversed intervals.
+The reason vocabulary lacks enum errors, so unsupported roles and statuses use `missing_field`
+with the original value and field in the detail. Normalize names to NFC and collapse Unicode whitespace.
+Accept local Auckland timestamps to minutes, optionally with seconds and up to six fractional digits
+after seconds. Require exactly one UTC instant to round-trip through the zone. This rejects DST gaps,
+overlaps and explicit offsets. Fixed-width UTC strings preserve chronological order to the microsecond.
+
+### 11. First valid record per key
+
+Invalid records cannot influence a group. Any role disagreement makes every valid member a conflict.
+Otherwise compare each later timestamp to the first valid one. Older records are stale and equal or
+newer ones are duplicates. Keeping the first timestamp fixed makes [10, 20, 15] yield one candidate
+at 10 and two duplicates. With a stored timestamp of 15, a single file [10, 20] offers only 10 for
+database comparison, so 15 survives. Splitting the records into successive files lets 20 advance the
+stored timestamp and protects against a later 15 even when the payload at 20 was unchanged.

@@ -2,6 +2,8 @@
 
 ## Where AI Tools Helped
 
+- **File processing** — Codex wrote behavioral fixtures before implementing CSV reading, Unicode normalization, Auckland time validation and SQLite grouping. Docker verification included a late role conflict, an invalid conflicting row, rollback after broken CSV and a separate run against the supplied sample.
+
 - **Container & Composer setup:** Scaffolded the PHP 8.4 CLI image (`docker/php/Dockerfile`) with `intl`, `pdo_pgsql`, `pdo_sqlite`, and lockfile-based Composer installation (`composer.lock`), along with `.dockerignore` and Compose service wiring that avoids bind-mounting over `/app/vendor`.
 - **Clean PHP 8.4 architecture:** Structured `DatabaseConfig`, `ConnectionFactory`, `SchemaManager`, and `ConsoleApplication` with `declare(strict_types=1);`, PSR-12 compliance, and explicit environment injection at `bin/sync` rather than global state.
 - **Test coverage:** Generated unit tests for configuration validation and CLI error paths plus PostgreSQL 16 integration tests using isolated temporary schemas to verify schema idempotency, microsecond UTC `TIMESTAMPTZ(6)` preservation, unique key enforcement, and `CHECK` constraints.

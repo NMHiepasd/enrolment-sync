@@ -2,7 +2,7 @@
 
 CLI, HTTP API, and Web UI tool for validating, diffing, and syncing SIS CSV enrolment exports into PostgreSQL 16 using a shared PHP 8.4 core.
 
-> **Current milestone (Task 1):** Containerized PHP 8.4 + PostgreSQL 16 runtime, environment-based database configuration, idempotent schema creation CLI (`create-schema`), and automated unit/integration test suite. CSV import (`import`), HTTP API, and React Web UI are planned in subsequent milestones.
+> **Current milestone (Task 2)** — Schema creation and file-level CSV processing are available. Database comparison, the import command, HTTP API and Web UI are pending.
 
 ## Overview
 
@@ -58,6 +58,22 @@ docker compose run --rm api vendor/bin/phpcs
 ```sh
 docker compose exec -T db psql -U sync -d sync -c '\d+ enrolments'
 ```
+
+## Check file-level decisions
+
+Rebuild after source or test changes because Docker copies both into the image.
+
+```sh
+docker compose build api
+docker compose run --rm --no-deps api vendor/bin/phpunit --filter FileStageTest --testdox
+```
+
+Pass a readable binary stream and a fresh private SQLite PDO connection to
+`App\Import\FileStage::read($stream, $db)`. The caller owns both resources and the staging file.
+`header()` returns the original column names. Iterate `rows()` in record order for the raw fields,
+normalized values, action, reason and detail. A null action marks a candidate for database comparison.
+The sample has 32 candidates, two skips (5 and 10) and two conflicts (15 and 16).
+This step never accesses PostgreSQL.
 
 ## Configuration
 
