@@ -87,3 +87,16 @@ the transaction advisory lock on hashtext('enrolments.import') before comparison
 five-second lock timeout. All import writers must cooperate. A dry run reserves no keys.
 Buffer ordered output on disk until commit so a failed write cannot report partial success.
 The CLI closes the temporary SQLite stage and output file on exit.
+
+### 13. Failure boundaries
+
+Accept LF and CRLF records. A bare CR outside quotes fails the file because silently
+joining two records could drop enrolments. Quoted fields may still contain CR.
+An output failure after commit returns exit 1 and identifies the committed import.
+Inspect the database before retrying if another writer may have run.
+
+The input contract specifies no course length or length error code. Preserve the complete
+normalized key. PostgreSQL can reject very large, poorly compressible keys at index insertion.
+A read-only preview can classify such a key as create. Apply then fails and rolls back the file.
+Truncation could merge different courses. A business length limit and rejection code would
+need agreement before enforcing a smaller domain.

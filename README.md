@@ -127,6 +127,46 @@ php bin/sync --help
 
 - Writes normal status output to `stdout` and configuration, argument, or database errors to `stderr` with non-zero exit codes (`1` for configuration/database errors, `2` for invalid CLI usage).
 
+## Reproduce the CLI load and concurrency checks
+
+Use the Linux Compose image with PostgreSQL running. Rebuild after changing tests.
+The benchmark and import tests create disposable schemas and require schema creation privileges.
+
+```sh
+docker compose build api
+docker compose up -d db --wait
+docker compose run --rm -T api vendor/bin/phpunit --filter ImportTest --testdox
+docker compose run --rm -T api php tests/benchmark.php
+```
+
+The rollback test trips a trigger on record 501 only after 500 rows are visible.
+A sequence proves the trigger fired even though the transaction rolled back.
+The timeout test holds the import lock for the five-second wait, checks for zero writes,
+then releases it and retries. The overlap test pauses a newer writer in a trigger,
+observes both CLI sessions waiting through PostgreSQL and releases the writer.
+The older file must report stale and retain the newer timestamp.
+
+The benchmark derives 200,000 rows from the sample. Records 1 and 200,000 disagree
+on role. Both must conflict and every other record must be a create. The runner checks
+the entire JSON byte stream in order, zero rows after preview, 199,998 rows after apply,
+absence of the conflicted key and cleanup of the private temporary directory.
+Each child runs the real CLI with a 128M PHP limit. Timing includes staging and output
+but excludes fixture generation and verification. PHP peak measures allocated memory.
+Temporary file sizes include SQLite staging and buffered results, sampled through Linux
+file descriptors every 50 ms. Short peaks may be missed. Input and stdout are separate.
+
+### Observed results
+
+Docker Linux x86_64, 8 logical CPUs, PHP 8.4.28, PostgreSQL 16.16.
+Input was 24,088,984 bytes. Each JSON output was 9,488,948 bytes.
+
+| Run | Dry run | Apply | PHP peak per process | Sampled temporary peak (dry / apply bytes) |
+|---|---:|---:|---:|---:|
+| Initial (0c2bf6a) | 38.018 s | 57.764 s | 4 MiB | 128,438,483 / 128,510,504 |
+| After review (042bd29 core) | 67.077 s | 59.539 s | 4 MiB | 128,510,504 / 128,510,504 |
+
+These are individual runs under varying host load. No performance tuning was applied.
+
 ## Further Documentation
 
 - [Design Decisions](DECISIONS.md)

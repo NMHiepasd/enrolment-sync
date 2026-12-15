@@ -23,3 +23,10 @@
    The first implementation let a PHP read notice leak into stdout on /proc/self/mem.
    The subprocess test caught the unexpected bytes. The CLI now converts staging warnings
    and notices into an exception, restores the handler and reports the failure on stderr.
+
+4. **Independent CLI review.** A separate agent reviewed the starter-to-benchmark changes.
+   It identified bare CR record loss and unchecked output writes. The predicted successful
+   exit on a full device was inaccurate. The PHP 8.4 subprocess exited 255. Regression tests
+   now require exit 1 and a diagnostic distinguishing dry run from committed writes.
+   A PostgreSQL temporary table also confirmed the oversized index key limitation documented
+   in DECISIONS.md. The reviewer checked the follow-up changes through 1a145e6.
