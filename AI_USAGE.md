@@ -1,0 +1,18 @@
+# AI Usage
+
+## Where AI Tools Helped
+
+- **Container & Composer setup:** Scaffolded the PHP 8.4 CLI image (`docker/php/Dockerfile`) with `intl`, `pdo_pgsql`, `pdo_sqlite`, and lockfile-based Composer installation (`composer.lock`), along with `.dockerignore` and Compose service wiring that avoids bind-mounting over `/app/vendor`.
+- **Clean PHP 8.4 architecture:** Structured `DatabaseConfig`, `ConnectionFactory`, `SchemaManager`, and `ConsoleApplication` with `declare(strict_types=1);`, PSR-12 compliance, and explicit environment injection at `bin/sync` rather than global state.
+- **Test coverage:** Generated unit tests for configuration validation and CLI error paths plus PostgreSQL 16 integration tests using isolated temporary schemas to verify schema idempotency, microsecond UTC `TIMESTAMPTZ(6)` preservation, unique key enforcement, and `CHECK` constraints.
+
+## Where AI Output Needed Correcting
+
+1. **Docker Compose `up --abort-on-container-exit` against the starter `web` placeholder:**
+   - **What happened:** When verifying the clean-volume stack in Task 1 with `docker compose up --abort-on-container-exit --exit-code-from api`, the starter `web` service runs a one-shot `node -v` command and exits `0` immediately. Compose treated that exit as a signal to abort the stack, shutting down PostgreSQL before `db` completed initialization and became healthy.
+   - **How it was noticed:** The test command exited non-zero with `dependency db failed to start` and `db-1 exited with code 137` in the Compose output.
+   - **Correction:** Used `docker compose up -d db --wait` followed by `docker compose run --rm api php bin/sync create-schema` (or `docker compose up api`), and verified the full custom-credential initialization cleanly.
+
+2. **Environment access in official `php:8.4-cli` containers (`getenv()` vs `$_ENV`):**
+   - **What happened:** Official `php:8.4-cli` builds default `variables_order` to `"GPCS"` (excluding `"E"`), leaving `$_ENV` empty inside the container even when Docker Compose injects `DB_*` environment variables.
+   - **How it was noticed:** Checked PHP runtime configuration and ensured the CLI composition root (`bin/sync`) captures environment variables via `getenv()` rather than `$_ENV`.
