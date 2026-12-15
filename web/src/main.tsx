@@ -36,7 +36,8 @@ function Rows({ data }: { data: Page }) {
         <button aria-label="Close" onClick={() => dialog.current?.close()}><X/></button></div>
       {row && <div className="detail-body" key={row.line}>
         <p>{why(row)}</p>
-        <small>Normalized timestamps are shown in UTC.</small>
+        <small>Incoming timestamps ending in Z are UTC after conversion.
+          Rejected rows may still show original input in Auckland local time.</small>
         <div className="scroll"><table><thead><tr><th>Field</th><th>Stored</th><th>Incoming</th></tr></thead>
           <tbody>{Object.entries(row.normalized).map(([key, value]) =>
             <tr key={key}><td>{key}</td><td>{row.before?.[key] || '—'}</td><td>{value || '—'}</td></tr>)}</tbody>

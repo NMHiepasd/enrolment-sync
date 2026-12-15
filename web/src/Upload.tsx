@@ -20,7 +20,8 @@ export function Header({ step }: { step: number }) {
         <dt>course_code, role, status</dt><dd>Choose student, teacher or assistant. Status must be active or suspended.</dd>
         <dt>starts_at, ends_at, source_updated_at</dt><dd>Use Auckland local time, e.g. 2026-03-11T09:00:00, without a time zone suffix. The end must be on or after the start.</dd>
       </dl>
-      <p>Extra columns such as notes are preserved in rejects. Each email and course pair should have just one role.</p>
+      <p>Each CSV record, including the header, can be up to 1 MiB. Extra columns such as notes
+        are preserved in rejects. Each email and course pair should have just one role.</p>
       <Sample/>
     </dialog>
     <ol className="steps">{['Upload','Review','Result'].map((title, index) =>
