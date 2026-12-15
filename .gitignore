@@ -1,0 +1,8 @@
+/vendor/
+/.phpunit.cache/
+/var/
+/web/node_modules/
+/web/dist/
+.env
+*.sqlite
+*.sqlite3

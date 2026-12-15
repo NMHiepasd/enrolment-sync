@@ -1,0 +1,11 @@
+.git
+.gitignore
+.dockerignore
+.env
+.phpunit.cache
+vendor
+var
+web/node_modules
+web/dist
+IMPLEMENTATION_PLAN.md
+Moodle Platform Developer Coding Challenge 2027.pdf
