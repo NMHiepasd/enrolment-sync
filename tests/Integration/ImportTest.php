@@ -34,7 +34,7 @@ final class ImportTest extends TestCase
         $this->db->exec("DROP SCHEMA $this->schema CASCADE");
     }
 
-    private function cli(array $args, int $code = 0, array $env = []): string
+    private function startCli(array $args, array $env = []): array
     {
         $process = proc_open(
             [PHP_BINARY, 'bin/sync', 'import', ...$args],
@@ -43,6 +43,17 @@ final class ImportTest extends TestCase
             dirname(__DIR__, 2),
             $env + ['PGOPTIONS' => "-c search_path=$this->schema"] + getenv()
         );
+        return [$process, $pipes];
+    }
+
+    private function cli(array $args, int $code = 0, array $env = []): string
+    {
+        return $this->finish($this->startCli($args, $env), $code);
+    }
+
+    private function finish(array $child, int $code = 0): string
+    {
+        [$process, $pipes] = $child;
         $out = stream_get_contents($pipes[1]);
         $err = stream_get_contents($pipes[2]);
         self::assertSame($code, proc_close($process), $err);
@@ -128,6 +139,90 @@ final class ImportTest extends TestCase
         self::assertCount(2, $before);
         self::assertSame("1 skip stale_source\n2 skip duplicate_in_file\n", $this->apply([10, 20], 'student', 'B'));
         self::assertSame($before, $this->state());
+    }
+
+    public function testLateFailureRollsBackEarlierBatch(): void
+    {
+        $this->db->exec(<<<'SQL'
+            CREATE SEQUENCE reached_failure;
+            CREATE FUNCTION fail_late() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.email = '501@b.co' AND (SELECT count(*) FROM enrolments) = 500 THEN
+                    PERFORM nextval('reached_failure');
+                    RAISE EXCEPTION 'late failure';
+                END IF;
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER late BEFORE INSERT ON enrolments FOR EACH ROW EXECUTE FUNCTION fail_late()
+            SQL);
+        [$header, $row] = file(self::SAMPLE);
+        file_put_contents($this->file, $header);
+        for ($i = 1; $i <= 501; $i++) {
+            file_put_contents($this->file, str_replace('user1@example.com', "$i@b.co", $row), FILE_APPEND);
+        }
+        $this->cli(['--file', $this->file, '--format=json'], 1);
+        // Sequences retain evidence even when all writes roll back.
+        self::assertTrue($this->db->query('SELECT is_called FROM reached_failure')->fetchColumn());
+        self::assertSame([], $this->state());
+    }
+
+    public function testLockTimeoutThenRetry(): void
+    {
+        $this->db->beginTransaction();
+        try {
+            $this->db->exec("SELECT pg_advisory_xact_lock(hashtext('enrolments.import'))");
+            $start = microtime(true);
+            $this->cli(['--file', self::SAMPLE], 1);
+            self::assertGreaterThanOrEqual(4.9, microtime(true) - $start);
+            self::assertSame([], $this->state());
+        } finally {
+            $this->db->rollBack();
+        }
+        $this->cli(['--file', self::SAMPLE]);
+        self::assertCount(32, $this->state());
+    }
+
+    private function waitForLock(string $name): void
+    {
+        $query = $this->db->prepare("SELECT EXISTS (
+            SELECT FROM pg_stat_activity WHERE application_name = ? AND wait_event = 'advisory'
+        )");
+        $deadline = microtime(true) + 4;
+        do {
+            $query->execute([$name]);
+            if ($query->fetchColumn()) {
+                return;
+            }
+            usleep(20000);
+        } while (microtime(true) < $deadline);
+        self::fail("No advisory lock wait observed for $name");
+    }
+
+    public function testOlderImportReadsAfterNewerCommit(): void
+    {
+        $this->db->exec(<<<'SQL'
+            CREATE FUNCTION pause_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM pg_advisory_xact_lock(42, 1);
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER pause BEFORE INSERT ON enrolments FOR EACH ROW EXECUTE FUNCTION pause_insert()
+            SQL);
+        [$header, $row] = file(self::SAMPLE);
+        file_put_contents($this->file, $header . str_replace('2026-02', '2026-01', $row));
+        $this->db->exec('SELECT pg_advisory_lock(42, 1)');
+        try {
+            $new = $this->startCli(['--file', self::SAMPLE], ['PGAPPNAME' => $this->schema . 'new']);
+            $this->waitForLock($this->schema . 'new');
+            $old = $this->startCli(['--file', $this->file], ['PGAPPNAME' => $this->schema . 'old']);
+            $this->waitForLock($this->schema . 'old');
+        } finally {
+            $this->db->exec('SELECT pg_advisory_unlock(42, 1)');
+        }
+        $this->finish($new);
+        self::assertSame("1 skip stale_source\n", $this->finish($old));
+        $rows = array_column($this->state(), null, 'email');
+        self::assertSame('2026-02-10 19:00:00+00', $rows['user1@example.com']['source_updated_at']);
     }
 
     public function testErrors(): void
