@@ -62,7 +62,9 @@ final readonly class Importer
         $writes = [];
         foreach ($batch as $row) {
             if ($row['action'] === null) {
-                $row['action'] = $actions[$row['line']];
+                $decision = $actions[$row['line']];
+                $row['action'] = $decision['action'];
+                $row['before'] = $decision['snapshot'];
                 $row['reason'] = 'ok';
                 if ($row['action'] === 'skip') {
                     $row['reason'] = 'stale_source';
@@ -89,11 +91,14 @@ final readonly class Importer
                    = (e.source_updated_at, e.first_name, e.last_name, e.role, e.status, e.starts_at, e.ends_at)
                     THEN 'unchanged'
                 ELSE 'update'
-            END
+            END AS action,
+            CASE WHEN e.id IS NOT NULL THEN
+                to_jsonb(e) - 'id' - 'created_at' - 'updated_at'
+            END AS snapshot
             FROM $input LEFT JOIN enrolments e USING (email, course_code)
             SQL);
         $query->execute([json_encode($rows, JSON_THROW_ON_ERROR)]);
-        return $query->fetchAll(PDO::FETCH_KEY_PAIR);
+        return $query->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
     }
 
     private function write(array $rows): void
