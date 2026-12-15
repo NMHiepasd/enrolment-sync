@@ -141,6 +141,27 @@ final class ImportTest extends TestCase
         self::assertSame($before, $this->state());
     }
 
+    public function testShortIncomingRowsCanReplaceWideStoredValues(): void
+    {
+        $this->db->exec(<<<'SQL'
+            INSERT INTO enrolments
+                (email,course_code,first_name,last_name,role,status,starts_at,ends_at,source_updated_at)
+            SELECT i || '@b.co','PHY210',repeat('x', 819200),'Name','student','active',now(),now(),'2025-01-01'
+            FROM generate_series(1, 165) AS i
+            SQL);
+        [$header, $row] = file(self::SAMPLE);
+        $csv = $header;
+        $expected = '';
+        for ($i = 1; $i <= 165; $i++) {
+            $csv .= str_replace('user1@example.com', "$i@b.co", $row);
+            $expected .= "$i update ok\n";
+        }
+        file_put_contents($this->file, $csv);
+        self::assertSame($expected, $this->cli(['--file', $this->file]));
+        $updated = $this->db->query("SELECT count(*) FROM enrolments WHERE first_name='Linh'")->fetchColumn();
+        self::assertSame(165, $updated);
+    }
+
     public function testLateFailureRollsBackEarlierBatch(): void
     {
         $this->db->exec(<<<'SQL'

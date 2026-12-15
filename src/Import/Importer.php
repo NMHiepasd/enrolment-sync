@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Import;
 
 use PDO;
+use PDOStatement;
+use RuntimeException;
 use Throwable;
 
 final readonly class Importer
@@ -62,11 +64,15 @@ final readonly class Importer
                 $candidates[] = ['line' => $row['line']] + $row['normalized'];
             }
         }
-        $actions = $candidates ? $this->compare($candidates) : [];
+        $decisions = $candidates ? $this->compare($candidates) : null;
         $writes = [];
         foreach ($batch as $row) {
             if ($row['action'] === null) {
-                $decision = $actions[$row['line']];
+                // Old values may dwarf the incoming file. Keep only one snapshot in PHP.
+                $decision = $decisions->fetch(PDO::FETCH_ASSOC);
+                if (!$decision || $decision['line'] !== $row['line']) {
+                    throw new RuntimeException('Unexpected database comparison order');
+                }
                 $row['action'] = $decision['action'];
                 $row['before'] = $decision['snapshot'];
                 $row['reason'] = 'ok';
@@ -84,7 +90,7 @@ final readonly class Importer
         }
     }
 
-    private function compare(array $rows): array
+    private function compare(array $rows): PDOStatement
     {
         $input = self::INPUT;
         $query = $this->db->prepare(<<<SQL
@@ -100,9 +106,10 @@ final readonly class Importer
                 to_jsonb(e) - 'id' - 'created_at' - 'updated_at'
             END AS snapshot
             FROM $input LEFT JOIN enrolments e USING (email, course_code)
+            ORDER BY i.line
             SQL);
         $query->execute([json_encode($rows, JSON_THROW_ON_ERROR)]);
-        return $query->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+        return $query;
     }
 
     private function write(array $rows): void
