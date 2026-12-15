@@ -33,11 +33,15 @@ final readonly class Importer
                 $this->db->exec("SELECT pg_advisory_xact_lock(hashtext('enrolments.import'))");
             }
             $batch = [];
-            foreach ($stage->rows() as $row) {
+            // Wide fields can exhaust memory well before 500 rows. Raw CSV stays on disk.
+            $bytes = 0;
+            foreach ($stage->rows(includeRaw: false) as $row) {
+                $bytes += array_sum(array_map('strlen', $row['normalized'])) + strlen($row['detail'] ?? '');
                 $batch[] = $row;
-                if (count($batch) === 500) {
+                if (count($batch) === 500 || $bytes >= 1024 * 1024) {
                     $this->process($batch, $dryRun, $sink);
                     $batch = [];
+                    $bytes = 0;
                 }
             }
             $this->process($batch, $dryRun, $sink);

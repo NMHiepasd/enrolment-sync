@@ -75,7 +75,7 @@ final readonly class FileStage
     }
 
     /** A null action identifies a valid winner awaiting database comparison. */
-    public function rows(): Generator
+    public function rows(bool $includeRaw = true): Generator
     {
         $records = $this->db->query(<<<'SQL'
             SELECT r.line, r.raw, r.normalized, r.reason, r.detail, r.updated,
@@ -98,7 +98,7 @@ final readonly class FileStage
             }
             yield [
                 'line' => $record['line'],
-                'raw' => json_decode($record['raw'], true, 512, JSON_THROW_ON_ERROR),
+                'raw' => $includeRaw ? json_decode($record['raw'], true, 512, JSON_THROW_ON_ERROR) : null,
                 'normalized' => json_decode($record['normalized'], true, 512, JSON_THROW_ON_ERROR),
                 'action' => match ($reason) {
                     null => null,

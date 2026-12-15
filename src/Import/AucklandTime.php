@@ -40,7 +40,8 @@ final class AucklandTime
         foreach (array_unique(array_column($changes, 'offset')) as $offset) {
             $candidate = $wall->setTimestamp($time - $offset);
             if ($candidate->setTimezone($this->zone)->format($format) === $seconds) {
-                if ($match !== null) {
+                // Auckland midnight near the start of year 1 can underflow PostgreSQL's AD range.
+                if ($match !== null || $candidate->format('Y') === '0000') {
                     return null;
                 }
                 $match = $candidate->format($format) . '.' . str_pad($fraction, 6, '0') . 'Z';
