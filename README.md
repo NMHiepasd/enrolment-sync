@@ -2,8 +2,8 @@
 
 CLI, HTTP API, and Web UI tool for validating, diffing, and syncing SIS CSV enrolment exports into PostgreSQL 16 using a shared PHP 8.4 core.
 
-> Schema creation, CLI imports, HTTP preview and reject downloads are available.
-> HTTP apply and the web UI are pending.
+> Schema creation, CLI imports and the HTTP preview, refresh, apply and reject endpoints
+> are available. The web UI is pending.
 
 ## Overview
 
@@ -168,13 +168,13 @@ Input was 24,088,984 bytes. Each JSON output was 9,488,948 bytes.
 
 These are individual runs under varying host load. No performance tuning was applied.
 
-## Preview over HTTP
+## Preview and apply over HTTP
 
 After building the image, starting PostgreSQL and creating the schema, run the development
 server in the foreground. Keep the container running for the lifetime of the preview.
 
 ```sh
-docker compose run --rm --no-deps -p 127.0.0.1:8080:8080 api php -S 0.0.0.0:8080 -t public public/index.php
+docker compose run --rm --no-deps -e PHP_CLI_SERVER_WORKERS=4 -p 127.0.0.1:8080:8080 api php -S 0.0.0.0:8080 -t public public/index.php
 ```
 
 From another PowerShell terminal in the repository root:
@@ -207,7 +207,38 @@ Import-Csv "$env:TEMP/enrolment-rejects.csv" | Format-Table line,action,reason,d
 - This local development server has no authentication. Keep the URL private.
   Previews expire 30 minutes after completion. Removing the container discards its previews.
 
-To include the 101 MiB and 106 MiB requests and the 200,000-row HTTP test, run:
+### Apply and refresh
+
+Both operations use POST with an empty body. The ID in the URL selects the immutable
+preview. Review the rows before applying. The following PowerShell example continues
+from the sample above and writes 32 enrolments to an initially empty test database.
+
+```powershell
+$tabB = Invoke-RestMethod -Method Post "$url/refresh"
+$tabB.preview_id -ne $preview.preview_id
+$urlB = "$base/$($tabB.preview_id)"
+(Invoke-RestMethod $urlB).summary
+(Invoke-RestMethod -Method Post "$urlB/apply").summary
+curl.exe -sS -X POST -w ' HTTP %{http_code}' "$url/apply"
+$latest = Invoke-RestMethod -Method Post "$url/refresh"
+$latest.summary
+```
+
+| Endpoint | Success | When to use |
+|---|---|---|
+| POST /api/previews/{id}/refresh | 201 with a new ID and summary | Recompute from staged records against current data without another upload. |
+| POST /api/previews/{id}/apply | 200 with the reviewed ID and summary | Commit the reviewed creates and updates together. |
+
+The two IDs initially show 32 creates. After applying B, A still displays the original
+preview. Applying A returns 409 and rolls back all batches. Refresh A and review the new ID.
+It should show 32 unchanged, two skips and two conflicts. An apply that changed the database
+also makes its own original snapshot stale. After a lost response, refresh before deciding
+whether to retry. A 503 lock timeout allows retrying the same ID while valid. The retry
+still checks for changes. A 410 requires uploading the file again.
+
+### HTTP integration tests
+
+To include the 101 MiB and 106 MiB requests and the 200,000-row HTTP upload, refresh and apply, run:
 
 ```sh
 docker compose run --rm --no-deps -e HTTP_LOAD_TEST=1 api vendor/bin/phpunit --filter PreviewTest --testdox

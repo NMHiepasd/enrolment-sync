@@ -123,3 +123,19 @@ Append line, action, reason and detail. Prefix a colliding name with sync_ repea
 until unique after trimming and case folding. Pad short records and give surplus fields
 extra numbered columns to keep the metadata aligned. Preserve the original field values
 and notes. CSV quoting and line endings may differ from the input.
+
+### 16. Apply the reviewed version
+
+The CLI and HTTP apply paths take the same PostgreSQL transaction advisory lock.
+The importer recomputes decisions under that lock. Before each batch write, compare
+the ordered line, action, reason and stored business snapshot against the preview.
+This catches a changed name even when both versions say update with the same source
+timestamp. It also detects insertions and deletions of relevant keys, including stale
+winners. Unrelated keys have no effect. A mismatch rolls back the transaction and returns
+409. A PostgreSQL lock timeout returns 503 after rollback. This assumes cooperating writers
+use the same lock. Direct SQL writers do not participate in that coordination.
+
+Refresh uses SQLite VACUUM INTO from the open read-only preview. Drop the copied decisions,
+reuse the original staged records and file classifications, then publish new decisions under
+a fresh ID and expiry. This uses additional disk space per active version. Existing readers
+retain their original preview, even if another tab refreshes or applies.

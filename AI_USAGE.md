@@ -35,3 +35,8 @@
    and wrote tests using a real PHP server and multipart uploads. Checks included both
    upload limits, 200,000 records, expiry, original reject fields and a database change
    after preview. A separate host-side PowerShell check exercised the sample workflow.
+
+6. **Apply and refresh.** Codex extended the HTTP tests before adding the routes.
+   The test client now waits for server startup separately so curl cannot retry a 503
+   behind the test's back. A four-worker server received two parallel sample applies.
+   One committed and the other returned 409. Refresh then reported 32 unchanged.
