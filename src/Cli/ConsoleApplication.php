@@ -45,6 +45,7 @@ final readonly class ConsoleApplication
         }
 
         return match ($command) {
+            'import' => (new ImportCommand())->run(array_slice($args, 1), $env, $stdout, $stderr),
             'create-schema' => $this->handleCreateSchema(array_slice($args, 1), $env, $stdout, $stderr),
             default => $this->handleUnknownCommand($command, $stderr),
         };
@@ -106,6 +107,7 @@ final readonly class ConsoleApplication
     {
         $this->writeLine($stream, 'Usage:');
         $this->writeLine($stream, '  php bin/sync create-schema');
+        $this->writeLine($stream, '  ' . ImportCommand::USAGE);
         $this->writeLine($stream, '  php bin/sync --help');
     }
 

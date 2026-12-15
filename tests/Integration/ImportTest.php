@@ -113,7 +113,8 @@ final class ImportTest extends TestCase
 
     public function testPrecedence(): void
     {
-        self::assertSame("1 create ok\n2 skip duplicate_in_file\n3 skip duplicate_in_file\n", $this->apply([10, 20, 15]));
+        $duplicates = "1 create ok\n2 skip duplicate_in_file\n3 skip duplicate_in_file\n";
+        self::assertSame($duplicates, $this->apply([10, 20, 15]));
         self::assertSame("1 update ok\n", $this->apply([20]));
         self::assertSame("1 skip stale_source\n", $this->apply([15], 'teacher'));
         $first = $this->state()[0];
